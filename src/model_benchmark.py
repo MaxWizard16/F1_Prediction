@@ -5,6 +5,10 @@ import pandas as pd
 from sklearn.metrics import mean_absolute_error
 import matplotlib.pyplot as plt
 import seaborn as sns
+from sklearn.pipeline import Pipeline
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.base import clone
 
 from sklearn.linear_model import (
     LinearRegression, Ridge, Lasso, ElasticNet
@@ -40,74 +44,82 @@ y_train = train_df["positionOrder"]
 X_test = test_df[features]
 y_test = test_df["positionOrder"]
 
+categorical_cols= [
+    "driverId","constructorId","circuitId"
+]
+numerical_cols = [feature for feature in features if feature not in categorical_cols]
+
+numeric_transformer = Pipeline(steps=[("scaler", StandardScaler())])
+categorical_transformer = Pipeline(steps=[("onehot", OneHotEncoder(handle_unknown="ignore"))])
+
+preprocessor = ColumnTransformer(transformers=[("num", numeric_transformer, numerical_cols), ("cat", categorical_transformer, categorical_cols)])
+
 models = {
     "CatBoost": CatBoostRegressor(
         iterations=3000, learning_rate=0.02, depth=8, verbose=0,loss_function="MAE"
     ),
 
-    "LightGBM": LGBMRegressor(
-        n_estimators=3000, learning_rate=0.02,num_leaves=63,max_depth=-1,subsample=0.8,colsample_bytree=0.8,random_state=42,force_col_wise=True
+    "LightGBM": Pipeline(steps=[("preprocessor", clone(preprocessor)),("regressor",LGBMRegressor(
+        n_estimators=3000, learning_rate=0.02,num_leaves=63,max_depth=-1,subsample=0.8,colsample_bytree=0.8,random_state=42,force_col_wise=True))]
     ),
 
-    "XGBoost": XGBRegressor(
+    "XGBoost": Pipeline(steps=[("preprocessor", clone(preprocessor)),("regressor",XGBRegressor(
         n_estimators=3000, learning_rate=0.02, max_depth = 8,subsample = 0.8, colsample_bytree = 0.8, objective = "reg:squarederror", random_state=42,n_jobs=-1
+    ))]),
+
+    "RandomForest": Pipeline(steps=[("preprocessor", clone(preprocessor)),("regressor",RandomForestRegressor(
+        n_estimators=500,n_jobs=-1,random_state=42))]
     ),
 
-    "RandomForest": RandomForestRegressor(
-        n_estimators=500,n_jobs=-1,random_state=42
+    "ExtraTrees": Pipeline(steps=[("preprocessor", clone(preprocessor)),("regressor",ExtraTreesRegressor(
+        n_estimators=1500,min_samples_leaf=2, n_jobs=-1, random_state=42))]
     ),
 
-    "ExtraTrees": ExtraTreesRegressor(
-        n_estimators=1500,min_samples_leaf=2, n_jobs=-1, random_state=42
+    "GradientBoosting": Pipeline(steps=[("preprocessor", clone(preprocessor)),("regressor",GradientBoostingRegressor(
+        n_estimators=500,learning_rate=0.05))]
     ),
 
-    "GradientBoosting": GradientBoostingRegressor(
-        n_estimators=500,learning_rate=0.05
+    "AdaBoost": Pipeline(steps=[("preprocessor", clone(preprocessor)),("regressor",AdaBoostRegressor(
+        n_estimators=500,learning_rate=0.05,random_state=42))]
     ),
 
-    "AdaBoost": AdaBoostRegressor(
-        n_estimators=500,learning_rate=0.05,random_state=42
-    ),
-
-    "DecisionTree": DecisionTreeRegressor(
-        random_state=42
+    "DecisionTree": Pipeline(steps=[("preprocessor", clone(preprocessor)),("regressor",DecisionTreeRegressor(
+        random_state=42))]
     ),
     
-    "Ridge": Ridge(),
+    "Ridge": Pipeline(steps=[("preprocessor", preprocessor), ("regressor", Ridge())]),
 
-    "LinearRegression": LinearRegression(),
+    "LinearRegression": Pipeline(steps=[("preprocessor", clone(preprocessor)),("regressor",LinearRegression())]),
 
-    "HistGradientBoosting": HistGradientBoostingRegressor(
-        learning_rate=0.02,max_depth=8,max_iter=1500,random_state=42
-    ),
+    # "HistGradientBoosting": HistGradientBoostingRegressor(
+    #     learning_rate=0.02,max_depth=8,max_iter=1500,random_state=42
+    # ),
 
-    "Lasso" : Lasso(),
+    "Lasso" : Pipeline(steps=[("preprocessor", clone(preprocessor)),("regressor",Lasso())]),
 
-    "ElasticNet" : ElasticNet()
+    "ElasticNet" : Pipeline(steps=[("preprocessor", clone(preprocessor)),("regressor",ElasticNet())])
 }
 
-categorical_cols= [
-    "driverId","constructorId","circuitId"
-]
 
-X_train_encoded = pd.get_dummies(
-    X_train,columns=categorical_cols
-)
 
-X_test_encoded = pd.get_dummies(
-    X_test,columns=categorical_cols
-)
+# X_train_encoded = pd.get_dummies(
+#     X_train,columns=categorical_cols
+# )
 
-X_train_encoded,X_test_encoded = (
-    X_train_encoded.align(
-        X_test_encoded,join="left",axis=1,fill_value=0
-    )
-)
+# X_test_encoded = pd.get_dummies(
+#     X_test,columns=categorical_cols
+# )
+
+# X_train_encoded,X_test_encoded = (
+#     X_train_encoded.align(
+#         X_test_encoded,join="left",axis=1,fill_value=0
+#     )
+# )
 
 results = []
 trained_models = {}
 
-results = []
+
 
 for name,model in models.items():
     print(f"\nTraining {name}")
@@ -119,9 +131,9 @@ for name,model in models.items():
         
     else:
         model.fit(
-            X_train_encoded,y_train
+            X_train,y_train
         )
-        predictions = model.predict(X_test_encoded)
+        predictions = model.predict(X_test)
     trained_models[name] = model
     mae = mean_absolute_error(
         y_test,predictions
@@ -139,6 +151,12 @@ results_df = (
     results_df.sort_values("MAE")
 )
 
+test_model = clone(models["Ridge"])
+test_model.fit(X_train, y_train)
+test_predictions = test_model.predict(X_test)
+
+print("\nPipeline test successful!")
+print("First 10 predictions:", test_predictions[:10])
 
 plt.figure(figsize=(12,7))
 sns.barplot(data=results_df, x ="MAE", y = "Model", hue = "Model", palette = "viridis", legend = False)
@@ -148,7 +166,7 @@ plt.ylabel("Machine Learning Model")
 plt.grid(axis = "x", alpha =0.3)
 plt.tight_layout()
 plt.savefig(GRAPH_DIR / "model_comparison.png", dpi=300)
-plt.show
+plt.show()
 
 print("\nFinal Ranking")
 print(results_df)
@@ -181,7 +199,7 @@ print(f"Best MAE: {results_df.iloc[0]['MAE']:.4f}")
 
 joblib.dump(best_model, MODEL_DIR / "best_model.pkl")
 joblib.dump(features, MODEL_DIR/ "feature_columns.pkl")
-joblib.dump(list(X_train_encoded.columns), MODEL_DIR / "encoded_columns.pkl")
+# joblib.dump(list(X_train_encoded.columns), MODEL_DIR / "encoded_columns.pkl")
 
 with open(MODEL_DIR / "model_name.txt", "w") as f:
     f.write(best_model_name)
@@ -192,9 +210,9 @@ print(f"Features : {MODEL_DIR/ 'feature_columns.pkl'}")
 print(f"Model Name : {MODEL_DIR/ 'model_name.txt'}")
 
 print("ENSEMBLE TEST")
-et_pred = trained_models["ExtraTrees"].predict(X_test_encoded)
-xgb_pred = trained_models["XGBoost"].predict(X_test_encoded)
-lgb_pred = trained_models["LightGBM"].predict(X_test_encoded)
+et_pred = trained_models["ExtraTrees"].predict(X_test)
+xgb_pred = trained_models["XGBoost"].predict(X_test)
+lgb_pred = trained_models["LightGBM"].predict(X_test)
 ensemble_pred = (
     0.4*et_pred + 0.3*xgb_pred + 0.3*lgb_pred
 )
