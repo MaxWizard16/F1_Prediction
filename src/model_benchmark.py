@@ -9,7 +9,8 @@ from sklearn.pipeline import Pipeline
 from sklearn.compose import ColumnTransformer
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.base import clone
-
+import numpy as np
+from sklearn.model_selection import TimeSeriesSplit
 from sklearn.linear_model import (
     LinearRegression, Ridge, Lasso, ElasticNet
 )
@@ -30,10 +31,39 @@ GRAPH_DIR.mkdir(exist_ok=True)
 MODEL_DIR  = BASE_DIR/ "Models"
 MODEL_DIR.mkdir(exist_ok=True)
 df = pd.read_csv(DATA_DIR/ "master_dataset_features.csv")
+print(df.columns.tolist())
 
 train_df = df[df["year"]<=2022]
 test_df = df[df["year"]>=2023]
 
+unique_races = train_df["raceId"].unique()
+
+print("Training rows:", len(train_df))
+print("Unique Training Races:", len(unique_races))
+print("First 10 races:", unique_races[:10])
+
+tscv = TimeSeriesSplit(n_splits=5)
+
+for fold, (train_idx, val_idx) in enumerate(tscv.split(unique_races), start=1):
+    print(f"\nFold {fold}")
+
+    train_races = unique_races[train_idx]
+    val_races = unique_races[val_idx]
+
+    # print("Training races:", len(train_races))
+    # print("Validation races:", len(val_races))
+
+    fold_train = train_df[train_df["raceId"].isin(train_races)]
+    fold_val = train_df[train_df["raceId"].isin(val_races)]
+
+    assert set(train_races).isdisjoint(set(val_races))
+
+    print("Training rows:", len(fold_train))
+    print("Validation rows:", len(fold_val))
+    print("Training years:", fold_train["year"].min(), "-" , fold_train["year"].max())
+    print("Validation years:", fold_val["year"].min(),"-",fold_val["year"].max())
+
+exit()
 features = [
     "driverId","constructorId","circuitId","year","grid","driver_recent_form","constructor_recent_form","driver_recent_qualifying_form","driver_circuit_form","constructor_circuit_form","driver_dnf_rate","driver_recent_3","driver_recent_10","driver_recent_momentum","constructor_recent_3","constructor_recent_10","constructor_recent_momentum","driver_tracktype_form","constructor_tracktype_form","relative_grid","driver_vs_teammate"
 ]
