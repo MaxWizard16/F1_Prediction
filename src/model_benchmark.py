@@ -63,7 +63,7 @@ for fold, (train_idx, val_idx) in enumerate(tscv.split(unique_races), start=1):
     print("Training years:", fold_train["year"].min(), "-" , fold_train["year"].max())
     print("Validation years:", fold_val["year"].min(),"-",fold_val["year"].max())
 
-exit()
+# exit()
 features = [
     "driverId","constructorId","circuitId","year","grid","driver_recent_form","constructor_recent_form","driver_recent_qualifying_form","driver_circuit_form","constructor_circuit_form","driver_dnf_rate","driver_recent_3","driver_recent_10","driver_recent_momentum","constructor_recent_3","constructor_recent_10","constructor_recent_momentum","driver_tracktype_form","constructor_tracktype_form","relative_grid","driver_vs_teammate"
 ]
